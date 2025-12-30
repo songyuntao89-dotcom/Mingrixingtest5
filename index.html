@@ -1,0 +1,400 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no">
+  <title>乐器行智慧管理平台</title>
+  <script src="https://cdn.jsdelivr.net/npm/html2canvas@1.4.1/dist/html2canvas.min.js"></script>
+  <style>
+    :root {
+      --primary: #387ef5; --danger: #ef473a; --warning: #ffc900; --info: #0088cc;
+      --bg-color: #f2f2f7; --card-bg: #ffffff; --text: #333; --light-text: #666;
+    }
+    * { box-sizing: border-box; -webkit-tap-highlight-color: transparent; }
+    body { font-family: -apple-system, sans-serif; margin: 0; background: var(--bg-color); color: var(--text); }
+    
+    .login-screen { position: fixed; inset: 0; background: #fff; z-index: 2000; display: flex; align-items: center; justify-content: center; padding: 20px; }
+    .login-box { width: 100%; max-width: 350px; text-align: center; }
+    
+    .app-container { padding: 15px; padding-top: 10px; padding-bottom: 85px; max-width: 600px; margin: 0 auto; }
+    .page-content { display: none; }
+    .page-content.active { display: block; animation: fadeIn 0.3s ease; }
+    @keyframes fadeIn { from { opacity: 0; transform: translateY(5px); } to { opacity: 1; transform: translateY(0); } }
+
+    .card { background: var(--card-bg); padding: 16px; border-radius: 12px; box-shadow: 0 2px 8px rgba(0,0,0,0.06); margin-bottom: 15px; }
+    h3 { margin: 0 0 15px 0; font-size: 17px; display: flex; align-items: center; }
+    h3::before { content: ''; width: 4px; height: 16px; background: var(--primary); border-radius: 2px; margin-right: 8px; }
+
+    .input-row { display: flex; gap: 10px; margin-bottom: 12px; }
+    .input-row > div { flex: 1; }
+    label { display: block; font-size: 12px; color: var(--light-text); margin-bottom: 4px; }
+    input, select { width: 100%; padding: 10px; border: 1px solid #ddd; border-radius: 8px; font-size: 15px; outline: none; background: #f9f9f9; }
+    input:focus { border-color: var(--primary); background: #fff; }
+    
+    button { width: 100%; padding: 12px; border: none; border-radius: 8px; font-weight: 600; font-size: 15px; cursor: pointer; transition: 0.2s; }
+    button.primary { background: var(--primary); color: #fff; }
+    button.warning { background: var(--warning); color: #000; }
+    button.danger { background: var(--danger); color: #fff; }
+    button.secondary { background: #e5e5ea; color: #333; }
+    button:active { opacity: 0.7; transform: scale(0.98); }
+
+    .list-item { background: #fff; padding: 12px; border-radius: 10px; margin-bottom: 10px; border-left: 4px solid var(--primary); display: flex; justify-content: space-between; align-items: center; box-shadow: 0 1px 3px rgba(0,0,0,0.05); }
+    .item-info { flex: 1; }
+    .item-name { font-weight: bold; font-size: 15px; }
+    .item-sub { font-size: 11px; color: #999; margin-top: 2px; }
+    .item-amt { text-align: right; font-weight: 800; font-size: 16px; }
+
+    .tab-bar { position: fixed; bottom: 0; left: 0; right: 0; height: 65px; background: #fff; border-top: 1px solid #ddd; display: flex; z-index: 1000; padding-bottom: env(safe-area-inset-bottom); }
+    .tab-item { flex: 1; display: flex; flex-direction: column; align-items: center; justify-content: center; font-size: 11px; color: #8e8e93; }
+    .tab-item.active { color: var(--primary); font-weight: bold; }
+    .tab-icon { font-size: 22px; margin-bottom: 2px; }
+
+    /* 记录详情弹窗样式 */
+    .modal { display: none; position: fixed; inset: 0; background: rgba(0,0,0,0.5); z-index: 3000; align-items: center; justify-content: center; padding: 20px; }
+    .modal-content { background: #fff; width: 100%; max-width: 400px; border-radius: 15px; max-height: 80vh; overflow-y: auto; padding: 20px; }
+    .log-item { padding: 10px 0; border-bottom: 1px solid #eee; font-size: 13px; display: flex; justify-content: space-between; }
+    .log-time { color: #999; font-size: 11px; }
+
+    #reportCanvas { position: absolute; left: -9999px; width: 800px; background: white; padding: 30px; }
+    table { width: 100%; border-collapse: collapse; margin-top: 20px; }
+    th, td { border: 1px solid #eee; padding: 10px; text-align: center; font-size: 13px; }
+    th { background: #f4f4f4; }
+  </style>
+</head>
+<body>
+
+<div id="loginScreen" class="login-screen">
+  <div class="login-box">
+    <h2 style="margin-bottom:10px;">🎹 智慧琴行管理</h2>
+    <p style="color:#888; font-size:14px; margin-bottom:30px;">请输入账号密码进入系统</p>
+    <input type="text" id="username" placeholder="管理员账号" style="margin-bottom:15px;">
+    <input type="password" id="password" placeholder="访问密码" style="margin-bottom:20px;">
+    <button class="primary" onclick="handleLogin()">立即登录</button>
+  </div>
+</div>
+
+<div id="mainApp" style="display:none;">
+  <div class="app-container">
+    
+    <div id="page_bill" class="page-content active">
+      <h3>新增收支明细</h3>
+      <div class="card">
+        <div class="input-row">
+          <div><label>日期</label><input type="date" id="billDate"></div>
+          <div><label>金额</label><input type="number" id="billMoney" placeholder="0.00"></div>
+        </div>
+        <div class="input-row">
+          <div>
+            <label>分类</label>
+            <select id="billCat"><option>学费</option><option>乐器销售</option><option>房租物业</option><option>其他</option></select>
+          </div>
+          <div>
+            <label>乐器</label>
+            <select id="billInstrument">
+              <option>无</option><option>架子鼓</option><option>吉他</option><option>钢琴</option>
+              <option>声乐</option><option>笛子</option><option>古筝</option><option>琵琶</option><option>二胡</option>
+            </select>
+          </div>
+        </div>
+        <div class="input-row">
+          <div style="flex:2"><label>学生姓名</label><input type="text" id="billStudent" placeholder="缴费学生"></div>
+          <div style="flex:1"><label>类型</label><select id="billType"><option value="收入">收入</option><option value="支出">支出</option></select></div>
+        </div>
+        <label>备注</label>
+        <input type="text" id="billRemark" placeholder="点击填写详情" style="margin-bottom:15px;">
+        <button class="primary" onclick="addBill()">保存记录</button>
+      </div>
+
+      <h3>数据查询与筛选</h3>
+      <div class="card">
+        <input type="text" id="kw" placeholder="搜索姓名/备注/乐器..." style="margin-bottom:10px;" oninput="renderBills()">
+        <div class="input-row">
+          <input type="date" id="sDate" onchange="renderBills()">
+          <input type="date" id="eDate" onchange="renderBills()">
+        </div>
+        <div class="input-row" style="margin-top:10px;">
+          <button class="warning" onclick="generateImage()">生成图片报表</button>
+          <button class="secondary" onclick="resetFilter()">重置</button>
+        </div>
+      </div>
+
+      <div class="card" id="statsArea" style="background:var(--primary); color:#fff;">
+        <div style="display:flex; justify-content:space-between;">
+          <div style="text-align:center">累计收入<br><b id="inSum">0</b></div>
+          <div style="text-align:center">累计支出<br><b id="outSum">0</b></div>
+          <div style="text-align:center">结余<br><b id="balSum">0</b></div>
+        </div>
+      </div>
+
+      <div id="billList"></div>
+    </div>
+
+    <div id="page_schedule" class="page-content">
+      <h3>排课预约</h3>
+      <div class="card">
+        <label>选择教室</label>
+        <select id="room" style="margin-bottom:12px;"><option>1号钢琴房</option><option>2号架子鼓房</option><option>大教室</option></select>
+        <label>预约时间</label>
+        <input type="datetime-local" id="lessonTime" style="margin-bottom:15px;">
+        <button class="primary" onclick="addSchedule()">提交排课</button>
+      </div>
+      <div id="scheduleList"></div>
+    </div>
+
+    <div id="page_student" class="page-content">
+      <h3>学员管理</h3>
+      <div class="card">
+        <input type="text" id="searchStu" placeholder="搜索学生姓名..." oninput="renderStudents()">
+      </div>
+      <div id="studentList"></div>
+    </div>
+
+    <div id="page_admin" class="page-content">
+      <h3>系统设置</h3>
+      <div class="card">
+        <label>快速新增学员</label>
+        <input type="text" id="newStuName" placeholder="学生姓名" style="margin-bottom:10px;">
+        <input type="number" id="newStuLessons" placeholder="初始课时" style="margin-bottom:15px;">
+        <button class="primary" onclick="addStudent()">确认添加</button>
+      </div>
+      <div class="card">
+        <button class="secondary" onclick="exportData()" style="margin-bottom:10px;">导出数据备份 (JSON)</button>
+        <button class="danger" onclick="location.reload()">安全退出</button>
+      </div>
+    </div>
+
+  </div>
+
+  <div class="tab-bar">
+    <div class="tab-item active" onclick="switchTab('bill', this)"><div class="tab-icon">💰</div><div>账本</div></div>
+    <div class="tab-item" onclick="switchTab('schedule', this)"><div class="tab-icon">📅</div><div>排课</div></div>
+    <div class="tab-item" onclick="switchTab('student', this)"><div class="tab-icon">👥</div><div>学员</div></div>
+    <div class="tab-item" onclick="switchTab('admin', this)"><div class="tab-icon">⚙️</div><div>管理</div></div>
+  </div>
+</div>
+
+<div id="stuLogModal" class="modal" onclick="closeLogModal()">
+    <div class="modal-content" onclick="event.stopPropagation()">
+        <h3 id="modalStuName" style="margin-top:0">学员课时流水</h3>
+        <div id="logList"></div>
+        <button class="secondary" style="margin-top:15px" onclick="closeLogModal()">关闭</button>
+    </div>
+</div>
+
+<div id="reportCanvas">
+  <h2 style="text-align:center">琴行财务对账单</h2>
+  <p id="reportMeta" style="text-align:center; color:#666;"></p>
+  <table>
+    <thead><tr><th>日期</th><th>学生</th><th>乐器</th><th>项目</th><th>金额</th></tr></thead>
+    <tbody id="reportTbody"></tbody>
+  </table>
+  <h3 id="reportTotal" style="text-align:right; margin-top:20px;"></h3>
+</div>
+
+<script>
+  let db = { bills: [], schedules: [], students: [] };
+  let currentUser = "";
+
+  function handleLogin() {
+    const u = document.getElementById("username").value.trim();
+    if(!u) return alert("请输入账号");
+    currentUser = u;
+    const data = localStorage.getItem("musicschool_data_" + u) || localStorage.getItem("musicschool_" + u) || localStorage.getItem("user_" + u);
+    if(data) {
+      try { db = JSON.parse(data); } catch(e) { console.error("数据解析失败"); }
+    }
+    // 补全旧数据的记录字段
+    db.students.forEach(s => { if(!s.logs) s.logs = []; });
+    document.getElementById("loginScreen").style.display = "none";
+    document.getElementById("mainApp").style.display = "block";
+    document.getElementById("billDate").value = new Date().toISOString().split('T')[0];
+    initRender();
+  }
+
+  function save() {
+    localStorage.setItem("musicschool_data_" + currentUser, JSON.stringify(db));
+  }
+
+  function switchTab(pageId, el) {
+    document.querySelectorAll('.tab-item').forEach(i => i.classList.remove('active'));
+    el.classList.add('active');
+    document.querySelectorAll('.page-content').forEach(p => p.classList.remove('active'));
+    document.getElementById('page_' + pageId).classList.add('active');
+    initRender();
+  }
+
+  function addBill() {
+    const money = parseFloat(document.getElementById("billMoney").value);
+    const stuName = document.getElementById("billStudent").value.trim();
+    const type = document.getElementById("billType").value;
+    const cat = document.getElementById("billCat").value;
+    if(!money) return alert("填写金额");
+
+    db.bills.push({
+      id: Date.now(),
+      date: document.getElementById("billDate").value,
+      money, type, cat,
+      instrument: document.getElementById("billInstrument").value,
+      student: stuName || "-",
+      remark: document.getElementById("billRemark").value || "-"
+    });
+
+    if(type === "收入" && stuName !== "-") {
+      const stu = db.students.find(s => s.name === stuName);
+      if(stu) {
+        const addLen = Math.floor(money / 150);
+        stu.total += addLen;
+        if(!stu.logs) stu.logs = [];
+        stu.logs.unshift({ time: new Date().toLocaleString(), msg: `缴费充值`, num: `+${addLen}` });
+      }
+    }
+    save(); renderBills();
+    document.getElementById("billMoney").value = "";
+    document.getElementById("billStudent").value = "";
+  }
+
+  function renderBills() {
+    const list = document.getElementById("billList");
+    const k = document.getElementById("kw").value.toLowerCase();
+    const s = document.getElementById("sDate").value;
+    const e = document.getElementById("eDate").value;
+    let filtered = db.bills.filter(b => {
+      const matchK = !k || JSON.stringify(b).toLowerCase().includes(k);
+      const matchS = !s || b.date >= s;
+      const matchE = !e || b.date <= e;
+      return matchK && matchS && matchE;
+    });
+    let iSum = 0, oSum = 0;
+    list.innerHTML = filtered.sort((a,b)=>b.id-a.id).map(b => {
+      b.type === '收入' ? iSum += b.money : oSum += b.money;
+      return `
+        <div class="list-item" style="border-left-color:${b.type==='收入'?'var(--primary)':'var(--danger)'}">
+          <div class="item-info">
+            <div class="item-name">${b.student} <small>(${b.instrument})</small></div>
+            <div class="item-sub">${b.date} | ${b.cat} | ${b.remark}</div>
+          </div>
+          <div class="item-amt" style="color:${b.type==='收入'?'var(--primary)':'var(--danger)'}">
+            ${b.type==='收入'?'+':'-'}${b.money}
+            <div onclick="delBill(${b.id})" style="font-size:10px;color:#ccc;margin-top:5px">删除</div>
+          </div>
+        </div>
+      `;
+    }).join("");
+    document.getElementById("inSum").innerText = iSum.toFixed(0);
+    document.getElementById("outSum").innerText = oSum.toFixed(0);
+    document.getElementById("balSum").innerText = (iSum - oSum).toFixed(0);
+  }
+
+  function delBill(id) { if(confirm("删除此账单?")) { db.bills = db.bills.filter(b=>b.id!==id); save(); renderBills(); } }
+
+  function addSchedule() {
+    const time = document.getElementById("lessonTime").value;
+    if(!time) return alert("请选时间");
+    db.schedules.push({ id: Date.now(), room: document.getElementById("room").value, time });
+    save(); renderSchedules();
+  }
+
+  function renderSchedules() {
+    document.getElementById("scheduleList").innerHTML = db.schedules.sort((a,b)=>b.id-a.id).map(s => `
+      <div class="list-item" style="border-left-color:var(--warning)">
+        <div class="item-info"><b>${s.room}</b><br><small>${s.time.replace('T',' ')}</small></div>
+        <button style="width:50px;background:#eee;color:#666;font-size:10px" onclick="delSch(${s.id})">取消</button>
+      </div>
+    `).join("");
+  }
+  function delSch(id) { db.schedules = db.schedules.filter(s=>s.id!==id); save(); renderSchedules(); }
+
+  function addStudent() {
+    const name = document.getElementById("newStuName").value.trim();
+    const l = parseInt(document.getElementById("newStuLessons").value) || 0;
+    if(!name) return;
+    db.students.push({ name, total: l, used: 0, logs: [{time: new Date().toLocaleString(), msg: "系统录入", num: l}] });
+    save(); renderStudents();
+    alert("学生已添加");
+  }
+
+  function renderStudents() {
+    const k = document.getElementById("searchStu").value.toLowerCase();
+    document.getElementById("studentList").innerHTML = db.students.filter(s=>s.name.includes(k)).map(s => `
+      <div class="list-item" style="border-left-color:#5856d6">
+        <div class="item-info">
+            <b style="color:var(--primary);text-decoration:underline;cursor:pointer" onclick="showLogs('${s.name}')">${s.name}</b><br>
+            <small>剩余课时: ${s.total-s.used}</small>
+        </div>
+        <div style="display:flex;gap:5px">
+          <button class="primary" style="padding:5px;font-size:10px" onclick="editStu('${s.name}')">编辑</button>
+          <button class="danger" style="padding:5px;font-size:10px" onclick="consumeStu('${s.name}')">消课</button>
+        </div>
+      </div>
+    `).join("");
+  }
+
+  function consumeStu(name) {
+    const s = db.students.find(x=>x.name===name);
+    if(s.total-s.used <=0) return alert("课时不足");
+    if(confirm(`确认 ${name} 签到消课？`)) {
+      s.used++;
+      if(!s.logs) s.logs = [];
+      s.logs.unshift({ time: new Date().toLocaleString(), msg: "消课签到", num: "-1" });
+      save(); renderStudents();
+    }
+  }
+
+  function showLogs(name) {
+    const s = db.students.find(x=>x.name===name);
+    document.getElementById("modalStuName").innerText = name + " 的课时流水";
+    document.getElementById("logList").innerHTML = s.logs.map(l => `
+        <div class="log-item">
+            <div><b>${l.msg}</b><br><span class="log-time">${l.time}</span></div>
+            <div style="font-weight:bold;color:${l.num.toString().includes('+')?'#4cd964':'#ef473a'}">${l.num}</div>
+        </div>
+    `).join("") || "暂无记录";
+    document.getElementById("stuLogModal").style.display = "flex";
+  }
+
+  function closeLogModal() { document.getElementById("stuLogModal").style.display = "none"; }
+
+  function editStu(name) {
+    const s = db.students.find(x=>x.name===name);
+    const n = prompt("修改课时总量", s.total);
+    if(n !== null) { s.total = parseInt(n); save(); renderStudents(); }
+  }
+
+  function resetFilter() {
+    document.getElementById("kw").value = "";
+    document.getElementById("sDate").value = "";
+    document.getElementById("eDate").value = "";
+    renderBills();
+  }
+
+  async function generateImage() {
+    const tbody = document.getElementById("reportTbody");
+    const k = document.getElementById("kw").value.toLowerCase();
+    let filtered = db.bills.filter(b => JSON.stringify(b).toLowerCase().includes(k));
+    tbody.innerHTML = filtered.map(b => `<tr><td>${b.date}</td><td>${b.student}</td><td>${b.instrument}</td><td>${b.cat}</td><td>${b.money}</td></tr>`).join("");
+    document.getElementById("reportTotal").innerText = "结余: " + document.getElementById("balSum").innerText;
+    const canvasArea = document.getElementById("reportCanvas");
+    canvasArea.style.left = "0";
+    html2canvas(canvasArea).then(canvas => {
+      const link = document.createElement('a');
+      link.download = '对账单.png';
+      link.href = canvas.toDataURL();
+      link.click();
+      canvasArea.style.left = "-9999px";
+    });
+  }
+
+  function exportData() {
+    const blob = new Blob([JSON.stringify(db)], {type:"application/json"});
+    const a = document.createElement("a");
+    a.href = URL.createObjectURL(blob);
+    a.download = `琴行备份.json`;
+    a.click();
+  }
+
+  function initRender() {
+    renderBills(); renderSchedules(); renderStudents();
+  }
+</script>
+</body>
+</html>
